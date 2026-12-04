@@ -1,7 +1,7 @@
 # GitLab CI/CD pipeline of the CI/CD sample web app (SRS section 3.2.5).
 #
 #   test   -> backend unit tests (pytest) and lint. Web lint and build.
-#   build  -> backend and web Docker images
+#   build  -> backend and web Docker images, kept in this project's GitLab registry
 #   push   -> both images to Docker Hub (protected refs only: main and release tags)
 #   deploy -> the test server over SSH (release tags only), then the health check
 #
@@ -18,6 +18,11 @@
 #   APP_PORT                Free host port for Nginx on the server   protected
 #   POSTGRES_PASSWORD       Database password on the server          masked + protected
 #
+# The build job hands the images to the push job through the GitLab Container
+# Registry of this project ($CI_REGISTRY_IMAGE). GitLab gives every job a login for
+# it, so it needs no variable. A saved image file is too big for the default
+# 100 MB artifact limit.
+#
 # Never add `set -x` and never echo a secret variable (NFR-007, ISD-020).
 # GitLab prints each command as it is written, so "$DOCKERHUB_TOKEN" shows only its name.
 
@@ -33,9 +38,12 @@ stages:
 
 variables:
   APP_DIR: /opt/cicd-sample-app
-  # Local names in the pipeline. The push job adds the Docker Hub namespace.
+  # Image names in Docker Hub. The push job adds the Docker Hub namespace.
   BACKEND_LOCAL: cicd-sample-backend
   WEB_LOCAL: cicd-sample-web
+  # The images of this pipeline in the GitLab Container Registry. The pipeline id
+  # keeps two pipelines of the same commit apart (a branch push and a tag push).
+  CI_IMAGE_TAG: pipeline-$CI_PIPELINE_ID
 
 default:
   interruptible: true
@@ -140,21 +148,21 @@ test-web:
 
 # Build both images (FR-035). The version inside them is the tag on a release
 # and the short commit hash on other pushes (FR-016).
-# The images go to the next stage as one saved file.
+# The images go to the push stage through this project's GitLab Container Registry.
 build-images:
   stage: build
   extends: [.docker, .rules_build]
   script:
     - APP_VERSION="${CI_COMMIT_TAG:-$CI_COMMIT_SHORT_SHA}"
     - echo "Building version $APP_VERSION"
-    - docker build --pull --build-arg APP_VERSION="$APP_VERSION" -t "$BACKEND_LOCAL:$CI_COMMIT_SHORT_SHA" backend
-    - docker build --pull --build-arg APP_VERSION="$APP_VERSION" -t "$WEB_LOCAL:$CI_COMMIT_SHORT_SHA" web
+    - docker build --pull --build-arg APP_VERSION="$APP_VERSION" -t "$CI_REGISTRY_IMAGE/$BACKEND_LOCAL:$CI_IMAGE_TAG" backend
+    - docker build --pull --build-arg APP_VERSION="$APP_VERSION" -t "$CI_REGISTRY_IMAGE/$WEB_LOCAL:$CI_IMAGE_TAG" web
     # Show the sizes in the log. The web image must stay under 100 MB (NFR-004).
     - docker image ls --format '{{.Repository}}:{{.Tag}} {{.Size}}' | grep cicd-sample
-    - docker save "$BACKEND_LOCAL:$CI_COMMIT_SHORT_SHA" "$WEB_LOCAL:$CI_COMMIT_SHORT_SHA" | gzip > images.tar.gz
-  artifacts:
-    paths: [images.tar.gz]
-    expire_in: 1 day
+    # The job's own short-lived login to the GitLab registry
+    - printf '%s' "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
+    - docker push "$CI_REGISTRY_IMAGE/$BACKEND_LOCAL:$CI_IMAGE_TAG"
+    - docker push "$CI_REGISTRY_IMAGE/$WEB_LOCAL:$CI_IMAGE_TAG"
 
 # ---------------------------------------------------------------------------
 # Stage 3: push
@@ -167,19 +175,23 @@ push-images:
   extends: [.docker, .rules_push]
   needs: [build-images]
   script:
-    - gunzip -c images.tar.gz | docker load
-    # Log in with the access token through stdin. Never with the password (FR-038).
+    # Get the images that the build job made
+    - printf '%s' "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
+    - docker pull "$CI_REGISTRY_IMAGE/$BACKEND_LOCAL:$CI_IMAGE_TAG"
+    - docker pull "$CI_REGISTRY_IMAGE/$WEB_LOCAL:$CI_IMAGE_TAG"
+    # Log in to Docker Hub with the access token through stdin. Never with the password (FR-038).
     - printf '%s' "$DOCKERHUB_TOKEN" | docker login -u "$DOCKERHUB_USERNAME" --password-stdin
     - TAGS="$CI_COMMIT_SHORT_SHA ${CI_COMMIT_TAG:-}"
     - |
       for name in "$BACKEND_LOCAL" "$WEB_LOCAL"; do
         for tag in $TAGS; do
-          docker tag "$name:$CI_COMMIT_SHORT_SHA" "$DOCKERHUB_USERNAME/$name:$tag"
+          docker tag "$CI_REGISTRY_IMAGE/$name:$CI_IMAGE_TAG" "$DOCKERHUB_USERNAME/$name:$tag"
           docker push "$DOCKERHUB_USERNAME/$name:$tag"
         done
       done
   after_script:
     - docker logout || true
+    - docker logout "$CI_REGISTRY" || true
 
 # ---------------------------------------------------------------------------
 # Stage 4: deploy

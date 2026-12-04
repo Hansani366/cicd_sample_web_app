@@ -41,7 +41,7 @@ flowchart LR
 | --- | --- | --- | --- |
 | test | `test-backend` | Every push | `ruff check` and `ruff format --check`. Then the pytest tests. A failed test stops the pipeline. |
 | test | `test-web` | Every push | ESLint. Then the TypeScript check and the Vite build. |
-| build | `build-images` | Every push except Dependabot branches | Builds both images. Puts the version (tag or short commit hash) inside them. |
+| build | `build-images` | Every push except Dependabot branches | Builds both images. Puts the version (tag or short commit hash) inside them. Keeps them in the project's GitLab Container Registry for the push job. |
 | push | `push-images` | `main` and release tags | Pushes both images to Docker Hub with the short commit hash. A release also gets the tag name. |
 | deploy | `deploy-test` | Release tags only | Copies the compose file to the server. Writes `.env`. Pulls the images and restarts the app. Then calls `/api/health` until it answers `ok` with the version of the tag. |
 
@@ -61,6 +61,8 @@ Add them in Settings > CI/CD > Variables. Mark every one as **protected**. Mark 
 | `DEPLOY_USER` | no | The SSH user. It must be able to run `docker` and write to `/opt/cicd-sample-app`. |
 | `APP_PORT` | no | A free host port on the shared test server |
 | `POSTGRES_PASSWORD` | yes | The database password on the server |
+
+The build and push jobs also use the project's GitLab Container Registry. GitLab gives each job a login for it, so it needs no variable. Turn the registry on in Settings > General > Visibility if it is off.
 
 Protect `main` and the tags `v*` in Settings > Repository. Then only the Tech Lead and the intern can push a release tag. In Settings > Merge requests turn on "Pipelines must succeed".
 

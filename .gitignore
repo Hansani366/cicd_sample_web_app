@@ -27,9 +27,6 @@ web/dist/
 *.tsbuildinfo
 npm-debug.log*
 
-# ---------- Pipeline files ----------
-images.tar.gz
-
 # ---------- Editors and OS ----------
 .DS_Store
 ._*
