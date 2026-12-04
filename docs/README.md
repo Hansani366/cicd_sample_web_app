@@ -22,7 +22,7 @@ The SRS and the ISD refer to these Cybergate guides. They are copied into `refer
 ## Differences between the SRS and the code
 
 - **Push stage (FR-036).** The SRS says each push sends the images to Docker Hub. The Docker Hub secrets are protected GitLab CI variables (FR-039). GitLab gives protected variables only to protected branches and tags. So the push stage runs on `main` and on release tags. Other branches still run the test and build stages.
-- **Build and push stages (FR-035 and FR-036).** The build job saves both images to one file. The push job loads that file. So the push stage pushes the images that the build stage built and tested.
+- **Build and push stages (FR-035 and FR-036).** The build job pushes both images to the GitLab Container Registry of this project. The push job pulls them from there and pushes them to Docker Hub. So Docker Hub gets the same images that the build stage built. A saved image file was not used because it is bigger than the default GitLab artifact limit of 100 MB.
 - **Rollback (FR-044).** The SRS says "run the deploy job again with an older tag". In GitLab this is the "Rollback" button in Operate > Environments. It runs the deploy job of the older tag again.
 - **Learning log (FR-009).** The learning log is the intern's own notes on the videos. It is not part of this repo.
 - **ISD gaps.** The code covers ISD-011 (pinned base images) and ISD-013 (a separate deploy key). It also covers the prune rule of ISD-023: the server script removes only this app's old images and never runs `docker system prune`.
