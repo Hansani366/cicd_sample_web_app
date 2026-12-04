@@ -1,0 +1,6 @@
+# Keep secrets and local files out of the image (FR-020, ISD-004)
+.env
+.env.*
+node_modules/
+dist/
+*.log

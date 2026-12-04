@@ -1,0 +1,41 @@
+[project]
+name = "task-api"
+version = "1.0.0"
+description = "Task API of the CI/CD sample web app"
+requires-python = ">=3.12,<3.14"
+dependencies = [
+    "fastapi>=0.115",
+    "psycopg[binary]>=3.2",
+    "sqlalchemy>=2.0",
+    "uvicorn[standard]>=0.30",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/task_api"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# A notice from Starlette about its test client. It is not about this code.
+filterwarnings = ["ignore:Using `httpx` with `starlette.testclient`"]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+# Errors, pyflakes, import order, bugbear and pyupgrade
+select = ["E", "F", "I", "B", "UP"]
+
+[tool.ruff.lint.per-file-ignores]
+# conftest.py sets the environment before it imports the app
+"tests/conftest.py" = ["E402"]
+
+[dependency-groups]
+dev = [
+    "httpx>=0.27",
+    "pytest>=8",
+    "ruff>=0.8",
+]
