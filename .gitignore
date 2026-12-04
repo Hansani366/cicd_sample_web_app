@@ -1,0 +1,40 @@
+# One ignore file for the whole repo (backend/ and web/). Do not add
+# .gitignore files inside folders.
+
+# ---------- Secrets (FR-025, ISD-004) ----------
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+id_deploy*
+
+# ---------- Python (backend/) ----------
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.uv-cache/
+report.xml
+*.db
+
+# ---------- Web (web/) ----------
+node_modules/
+web/dist/
+.npm/
+*.tsbuildinfo
+npm-debug.log*
+
+# ---------- Pipeline files ----------
+images.tar.gz
+
+# ---------- Editors and OS ----------
+.DS_Store
+._*
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+.claude/settings.local.json

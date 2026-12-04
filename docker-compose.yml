@@ -1,0 +1,75 @@
+# The full app: Nginx (web) and the task API (backend) and PostgreSQL (db).
+#
+# On a laptop:    docker compose up -d --build     then open http://localhost:8080
+# On the server:  the deploy job copies this file and writes .env.
+#                 Then it runs `docker compose pull` and `docker compose up -d --no-build`.
+#
+# Image names and tags come from .env (FR-027). So the server can run any version
+# from Docker Hub. A rollback runs the same file with an older APP_TAG (FR-044).
+
+name: cicd-sample-app
+
+services:
+  web:
+    image: ${WEB_IMAGE:-cicd-sample-web}:${APP_TAG:-local}
+    build:
+      context: ./web
+      args:
+        APP_VERSION: ${APP_TAG:-local}
+    # Only Nginx publishes a port (FR-026, ISD-009).
+    # Each app on the shared server uses its own port (ISD-008).
+    ports:
+      - "${APP_PORT:-8080}:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+
+  backend:
+    image: ${BACKEND_IMAGE:-cicd-sample-backend}:${APP_TAG:-local}
+    build:
+      context: ./backend
+      args:
+        APP_VERSION: ${APP_TAG:-local}
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-tasks}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/${POSTGRES_DB:-tasks}
+    # The backend starts only after the database is healthy (FR-023).
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+
+  db:
+    # Pinned version (ISD-011)
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-tasks}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-tasks}
+    # A named volume keeps the tasks after a restart (FR-022)
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+volumes:
+  db_data:

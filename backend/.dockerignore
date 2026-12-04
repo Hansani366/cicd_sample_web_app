@@ -1,0 +1,10 @@
+# Keep secrets and local files out of the image (FR-020, ISD-004)
+.env
+.env.*
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+tests/
+*.db
