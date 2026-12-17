@@ -1,5 +1,5 @@
 # Task API image. Build it from backend/ (FR-018).
-FROM python:3.12-slim
+FROM python:3.15-slim
 
 # uv installs the locked packages. Pin its version on purpose (ISD-011).
 COPY --from=ghcr.io/astral-sh/uv:0.9.7 /uv /bin/uv
